@@ -1,0 +1,6 @@
+__pycache__/
+.streamlit-packages/
+.venv/
+.streamlit/secrets.toml
+fraudTrain.csv
+fraudTest.csv
