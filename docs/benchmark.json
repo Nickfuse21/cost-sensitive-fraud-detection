@@ -1,0 +1,163 @@
+{
+  "data": "Sparkov synthetic card transactions (CC0), 1.85M rows, time-ordered 60/20/20 split",
+  "test_period_days": 128.9,
+  "test_transactions": 370479,
+  "test_frauds": 1349,
+  "ranking": {
+    "behavioural_features_ap": 0.9744,
+    "raw_fields_only_ap": 0.8013
+  },
+  "calibration": [
+    {
+      "range": [
+        0,
+        0.01
+      ],
+      "n": 367883,
+      "predicted": 0.0001,
+      "actual": 0.0001
+    },
+    {
+      "range": [
+        0.01,
+        0.05
+      ],
+      "n": 889,
+      "predicted": 0.021,
+      "actual": 0.0292
+    },
+    {
+      "range": [
+        0.05,
+        0.2
+      ],
+      "n": 292,
+      "predicted": 0.0929,
+      "actual": 0.0822
+    },
+    {
+      "range": [
+        0.2,
+        0.5
+      ],
+      "n": 143,
+      "predicted": 0.3523,
+      "actual": 0.4196
+    },
+    {
+      "range": [
+        0.5,
+        0.8
+      ],
+      "n": 93,
+      "predicted": 0.649,
+      "actual": 0.5699
+    },
+    {
+      "range": [
+        0.8,
+        1
+      ],
+      "n": 1179,
+      "predicted": 0.9856,
+      "actual": 0.9881
+    }
+  ],
+  "costs": {
+    "chargeback_fee": 25.0,
+    "decline_fixed": 8.0,
+    "decline_margin": 0.06,
+    "review_cost": 4.0,
+    "review_friction": 1.0,
+    "review_catch": 0.95,
+    "review_capacity": 200
+  },
+  "best_single_threshold": 0.103,
+  "policies": {
+    "approve_everything": {
+      "total_cost": 767636.72,
+      "fraud_loss": 767636.72,
+      "false_decline_cost": 0.0,
+      "review_cost": 0.0,
+      "fraud_amount_stopped_share": 0.0,
+      "frauds_missed": 1349,
+      "frauds": 1349,
+      "genuine_declined": 0,
+      "genuine_declined_per_10k": 0.0,
+      "reviews_per_day": 0.0,
+      "declined": 0,
+      "saving_vs_no_model": 0.0
+    },
+    "decline_if_score_over_0.5": {
+      "total_cost": 41351.36,
+      "fraud_loss": 39359.82,
+      "false_decline_cost": 1991.54,
+      "review_cost": 0.0,
+      "fraud_amount_stopped_share": 0.9508,
+      "frauds_missed": 131,
+      "frauds": 1349,
+      "genuine_declined": 54,
+      "genuine_declined_per_10k": 1.46,
+      "reviews_per_day": 0.0,
+      "declined": 1272,
+      "saving_vs_no_model": 726285.36
+    },
+    "best_single_threshold": {
+      "total_cost": 20078.63,
+      "fraud_loss": 12713.56,
+      "false_decline_cost": 7365.07,
+      "review_cost": 0.0,
+      "fraud_amount_stopped_share": 0.9847,
+      "frauds_missed": 60,
+      "frauds": 1349,
+      "genuine_declined": 212,
+      "genuine_declined_per_10k": 5.74,
+      "reviews_per_day": 0.0,
+      "declined": 1501,
+      "saving_vs_no_model": 747558.09
+    },
+    "expected_cost_no_review": {
+      "total_cost": 20149.05,
+      "fraud_loss": 10227.21,
+      "false_decline_cost": 9921.84,
+      "review_cost": 0.0,
+      "fraud_amount_stopped_share": 0.9882,
+      "frauds_missed": 62,
+      "frauds": 1349,
+      "genuine_declined": 237,
+      "genuine_declined_per_10k": 6.42,
+      "reviews_per_day": 0.0,
+      "declined": 1524,
+      "saving_vs_no_model": 747487.67
+    },
+    "expected_cost_with_review": {
+      "total_cost": 11628.84,
+      "fraud_loss": 5718.19,
+      "false_decline_cost": 1999.65,
+      "review_cost": 3911.0,
+      "fraud_amount_stopped_share": 0.994,
+      "frauds_missed": 54,
+      "frauds": 1349,
+      "genuine_declined": 55,
+      "genuine_declined_per_10k": 1.49,
+      "reviews_per_day": 6.2,
+      "declined": 1275,
+      "saving_vs_no_model": 756007.88
+    },
+    "expected_cost_with_review_raw_features": {
+      "total_cost": 50587.51,
+      "fraud_loss": 25416.39,
+      "false_decline_cost": 10305.12,
+      "review_cost": 14866.0,
+      "fraud_amount_stopped_share": 0.9712,
+      "frauds_missed": 170,
+      "frauds": 1349,
+      "genuine_declined": 169,
+      "genuine_declined_per_10k": 4.58,
+      "reviews_per_day": 23.6,
+      "declined": 1035,
+      "saving_vs_no_model": 717049.21
+    }
+  },
+  "seconds": 38.4
+}

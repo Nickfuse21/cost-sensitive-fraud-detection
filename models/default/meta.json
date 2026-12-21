@@ -1,0 +1,41 @@
+{
+  "features": [
+    "amount",
+    "log_amount",
+    "category",
+    "hour",
+    "night",
+    "weekday",
+    "card_history",
+    "secs_since_last",
+    "amount_z_card",
+    "amount_ratio_card_max",
+    "new_merchant",
+    "category_share",
+    "hour_share",
+    "n_1h",
+    "n_24h",
+    "n_7d",
+    "amt_1h",
+    "amt_24h",
+    "amt_7d",
+    "n_24h_same_category",
+    "amount_z_category"
+  ],
+  "best_iteration": 320,
+  "trained_on": "sparkov train split",
+  "test": {
+    "total_cost": 11628.84,
+    "fraud_amount_stopped_share": 0.994
+  },
+  "ap": 0.9744,
+  "costs": {
+    "chargeback_fee": 25.0,
+    "decline_fixed": 8.0,
+    "decline_margin": 0.06,
+    "review_cost": 4.0,
+    "review_friction": 1.0,
+    "review_catch": 0.95,
+    "review_capacity": 200
+  }
+}

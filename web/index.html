@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fraud decisions</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">Fraud decisions</div>
+  <nav>
+    <button class="tab on" data-view="live">Live</button>
+    <button class="tab" data-view="policy">Policy</button>
+    <a href="/docs">API</a>
+  </nav>
+</header>
+
+<section class="view" id="view-live">
+  <div class="head">
+    <div>
+      <h1>Every card payment gets the cheapest safe answer: approve, review or decline.</h1>
+      <p class="lede">Scores come from each card's own behaviour. Decisions weigh the amount at risk against the cost of turning away a real customer.</p>
+    </div>
+    <div class="replay">
+      <button id="replay">Replay held-out traffic</button>
+      <p class="note" id="replayNote">Streams the last four months of the public dataset through the API, with the true outcome attached.</p>
+    </div>
+  </div>
+  <div class="kpis" id="kpis"></div>
+  <div class="cols">
+    <div>
+      <h3>Review queue</h3>
+      <div id="queue" class="queue"><p class="note">Nothing waiting.</p></div>
+    </div>
+    <div>
+      <h3>Decisions</h3>
+      <table class="feed"><thead><tr><th>Time</th><th>Card</th><th>Category</th><th class="num">Amount</th><th class="num">Risk</th><th>Action</th><th>Outcome</th></tr></thead><tbody id="feed"></tbody></table>
+    </div>
+  </div>
+</section>
+
+<section class="view" id="view-policy" hidden>
+  <div class="head">
+    <div>
+      <h1>Set what a mistake costs you. The policy follows.</h1>
+      <p class="lede">Results below are recomputed on four months of transactions the model never trained on, as you move the sliders.</p>
+    </div>
+  </div>
+  <div class="policy">
+    <form id="costs" class="sliders"></form>
+    <div>
+      <div id="compare" class="compare"></div>
+      <div class="kpis small" id="policyKpis"></div>
+      <div class="actions"><button id="apply">Use these costs for live decisions</button><span class="note" id="applied"></span></div>
+    </div>
+  </div>
+</section>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
