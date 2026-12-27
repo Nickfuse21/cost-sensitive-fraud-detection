@@ -23,6 +23,7 @@ button { font: inherit; font-weight: 600; padding: 10px 18px; background: var(--
 button:disabled { opacity: 0.4; cursor: default; }
 button.line { background: transparent; color: var(--ink); font-weight: 500; padding: 4px 10px; font-size: 12px; }
 .kpis { display: grid; grid-template-columns: repeat(5, 1fr); border-top: 1px solid var(--ink); border-bottom: 1px solid var(--rule); }
+.kpis[hidden] { display: none; }
 .kpis div { padding: 14px 0; }
 .kpis b { display: block; font-family: Georgia, serif; font-weight: 400; font-size: 34px; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .kpis span { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
@@ -64,4 +65,19 @@ input[type=range] { width: 100%; accent-color: var(--ink); }
 .legend { display: flex; gap: 18px; font-size: 12px; color: var(--muted); }
 .legend i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; }
 .actions { margin-top: 22px; display: flex; gap: 14px; align-items: center; }
+button.ghost { background: transparent; color: var(--ink); }
+.ruleform label { display: block; margin-bottom: 14px; font-size: 13px; }
+.ruleform :is(input, select, textarea), .keybar input { display: block; width: 100%; margin-top: 4px; font: inherit; padding: 8px 10px; border: 1px solid var(--rule); background: var(--card); color: var(--ink); resize: vertical; }
+.ruleform :is(input, select, textarea):focus-visible { outline: 2px solid var(--ink); outline-offset: -1px; }
+.pair, .trio { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; align-items: end; }
+.trio { grid-template-columns: 1fr 1fr 90px; }
+.rule { display: flex; justify-content: space-between; gap: 20px; align-items: flex-start; padding: 14px 0; border-bottom: 1px solid var(--rule); }
+.rule b { margin-left: 6px; font-weight: 600; overflow-wrap: anywhere; }
+.rule .muted { margin-top: 6px; overflow-wrap: anywhere; }
+.rule .btns { display: flex; gap: 6px; flex-shrink: 0; }
+.rule.off > div:first-child { opacity: 0.5; }
+.by { margin-left: 6px; font-size: 11px; color: var(--muted); border-bottom: 1px dotted var(--muted); cursor: help; }
+.keybar { display: flex; gap: 12px; align-items: center; padding: 10px 40px; background: var(--card); border-bottom: 1px solid var(--rule); font-size: 13px; }
+.keybar[hidden] { display: none; }
+.keybar input { width: 220px; margin: 0; }
 @media (max-width: 1000px) { .cols, .policy { grid-template-columns: 1fr; } .kpis { grid-template-columns: repeat(2, 1fr); } .head { flex-direction: column; align-items: flex-start; } .replay { text-align: left; } .view, .top { padding-left: 20px; padding-right: 20px; } }

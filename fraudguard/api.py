@@ -5,6 +5,8 @@ POST /v1/feedback   report the outcome (chargeback or confirmed genuine)
 GET  /v1/decisions  recent decisions, newest first
 GET  /v1/stats      totals by action
 GET  /v1/policy     current costs;  PUT /v1/policy to change them
+GET  /v1/rules      hand-written rules and what they decided;  POST, PATCH, DELETE to manage them
+POST /v1/rules/test what a rule would have done to past decisions
 GET  /v1/explorer   held-out test scores for the console's cost explorer
 POST /v1/demo/replay  stream held-out test traffic through /v1/score (demo only)
 """
@@ -16,18 +18,19 @@ import os
 import threading
 import time
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from fraudguard import __version__
 from fraudguard.features import CATEGORIES, Txn
 from fraudguard.policy import Costs
+from fraudguard.rules import Conditions
 from fraudguard.service import FraudService
 
 log = logging.getLogger("fraudguard")
@@ -60,6 +63,41 @@ class CostsIn(BaseModel):
     review_friction: float = Field(ge=0, le=1000)
     review_catch: float = Field(ge=0, le=1)
     review_capacity: int = Field(ge=0, le=1_000_000)
+
+
+Text = Annotated[str, Field(min_length=1, max_length=200)]
+
+
+class ConditionsIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")  # a misspelt condition must not widen the rule
+
+    cards: list[Text] = Field(default=[], max_length=10_000)
+    merchants: list[Text] = Field(default=[], max_length=10_000)
+    categories: list[Literal[tuple(CATEGORIES)]] = []
+    amount_over: float | None = Field(default=None, ge=0)
+    amount_under: float | None = Field(default=None, gt=0)
+    risk_over: float | None = Field(default=None, ge=0, le=1)
+    risk_under: float | None = Field(default=None, ge=0, le=1)
+    window: Literal["1h", "24h", "7d"] | None = None
+    count_over: int | None = Field(default=None, ge=1)
+    spend_over: float | None = Field(default=None, ge=0)
+
+
+class RuleTestIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    action: Literal["approve", "review", "decline"]
+    when: ConditionsIn = ConditionsIn()
+    card_of: str | None = Field(default=None, description="txn_id of a past decision: adds that card to the rule")
+
+
+class RuleIn(RuleTestIn):
+    name: str = Field(min_length=1, max_length=100)
+    expires_at: datetime | None = Field(default=None, description="UTC when no offset is given")
+
+
+class RuleSwitch(BaseModel):
+    enabled: bool
 
 
 def require_key(x_api_key: Annotated[str | None, Header()] = None) -> None:
@@ -122,6 +160,49 @@ def create_app(service: FraudService | None = None, warm: bool | None = None) ->
     def set_policy(c: CostsIn) -> dict:
         svc().set_costs(Costs(**c.model_dump()))
         return svc().costs.to_dict()
+
+    def conditions(r: RuleTestIn) -> Conditions:
+        given = r.when.model_dump()
+        if r.card_of is not None:
+            card = svc().card_of(r.card_of)
+            if card is None:
+                raise HTTPException(404, "no decision with that txn_id")
+            given["cards"] = [*given["cards"], card]
+        when = Conditions(**given)
+        if problem := when.problem():
+            raise HTTPException(422, problem)
+        return when
+
+    # Reading rules needs the key too: they tell a fraudster which limits to stay under.
+    @app.get("/v1/rules", dependencies=[Depends(require_key)])
+    def rules() -> list[dict]:
+        return svc().list_rules()
+
+    @app.post("/v1/rules", dependencies=[Depends(require_key)], status_code=201)
+    def add_rule(r: RuleIn) -> dict:
+        when, expires = conditions(r), r.expires_at
+        if expires is not None:
+            expires = expires if expires.tzinfo else expires.replace(tzinfo=timezone.utc)
+            if expires <= datetime.now(timezone.utc):
+                raise HTTPException(422, "expires_at is in the past")
+        rule_id = svc().add_rule(r.name, r.action, when, expires)
+        return next(x for x in svc().list_rules() if x["id"] == rule_id)
+
+    @app.post("/v1/rules/test", dependencies=[Depends(require_key)])
+    def test_rule(r: RuleTestIn) -> dict:
+        return svc().test_rule(r.action, conditions(r))
+
+    @app.patch("/v1/rules/{rule_id}", dependencies=[Depends(require_key)])
+    def switch_rule(rule_id: int, s: RuleSwitch) -> dict:
+        if not svc().enable_rule(rule_id, s.enabled):
+            raise HTTPException(404, "no such rule")
+        return {"ok": True}
+
+    @app.delete("/v1/rules/{rule_id}", dependencies=[Depends(require_key)])
+    def delete_rule(rule_id: int) -> dict:
+        if not svc().delete_rule(rule_id):
+            raise HTTPException(404, "no such rule")
+        return {"ok": True}
 
     @app.get("/v1/explorer")
     def explorer() -> FileResponse:

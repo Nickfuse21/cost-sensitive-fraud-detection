@@ -1,6 +1,6 @@
 [project]
 name = "fraudguard"
-version = "2.0.0"
+version = "2.1.0"
 description = "Card-fraud scoring with approve / review / decline decisions by expected cost"
 requires-python = ">=3.10"
 
