@@ -68,6 +68,12 @@ minute on a laptop). Full results: [docs/benchmark.json](docs/benchmark.json).
   hour".
 - **Review queue with capacity.** When more transactions are worth reviewing than the
   team can handle that day, the ones where a review saves the most get the slots.
+- **Rules that take effect on the next payment.** Block a stolen card from the review
+  queue, hold a merchant under attack, or cap payments per card per hour, without
+  waiting for labels and a retrain. A rule can be tried on past decisions first, can
+  end by itself, and shows how many frauds and genuine customers it has hit.
+- **Safe to restart.** Card history, rules and the day's used review slots are rebuilt
+  from the decision log, so a deploy does not blind the velocity features.
 - **Safe to retry.** Scoring is idempotent on `txn_id`: a retried request gets the
   same answer and is not counted twice in the card's history.
 - **Decision log.** Every decision, its expected costs and reasons are stored in
@@ -112,9 +118,32 @@ curl -X POST localhost:8000/v1/score -H 'Content-Type: application/json' -d '{
 | GET | `/v1/decisions` | recent decisions; `?flagged=true` for reviews and declines |
 | GET | `/v1/stats` | totals by action, known fraud, model info |
 | GET / PUT | `/v1/policy` | the costs the decisions use |
+| GET / POST | `/v1/rules` | list rules, add one |
+| PATCH / DELETE | `/v1/rules/{id}` | `{"enabled": false}` to pause, delete to remove |
+| POST | `/v1/rules/test` | what a rule would have done to the last 50,000 decisions |
 | GET | `/v1/explorer` | held-out scores behind the policy explorer |
 
-OpenAPI docs at `/docs`. Set `FRAUD_API_KEY` to require `X-API-Key` on writes.
+OpenAPI docs at `/docs`. Set `FRAUD_API_KEY` to require `X-API-Key` on writes and on
+everything under `/v1/rules`.
+
+### Rules
+
+```bash
+curl -X POST localhost:8000/v1/rules -H 'Content-Type: application/json' -d '{
+  "name": "Card testing", "action": "decline", "expires_at": "2027-01-31T00:00:00Z",
+  "when": {"amount_under": 5, "window": "1h", "count_over": 4}}'
+```
+
+Every condition in `when` has to hold: `cards`, `merchants`, `categories` (any of the
+list), `amount_over`, `amount_under`, `risk_over`, `risk_under`, and with a `window` of
+`1h`, `24h` or `7d`, `count_over` and `spend_over` per card, this payment included.
+Send `"card_of": "<txn_id>"` instead of a card token to use the card of a past decision.
+
+Approve rules win over decline rules, and decline over review. An approve rule overrides
+the model as well, so keep those narrow. A review rule sends to review even when the
+day's capacity is used up. Each decision returns the `rule` that made it and the
+`model_action` the model would have taken. Testing a rule sees only the decision log, so
+its hourly to weekly limits undercount for the first week of the log.
 
 | Variable | Default | |
 | --- | --- | --- |
@@ -122,7 +151,7 @@ OpenAPI docs at `/docs`. Set `FRAUD_API_KEY` to require `X-API-Key` on writes.
 | `FRAUD_DB` | `decisions.sqlite` | decision log |
 | `FRAUD_DATA` | `.cache` | where the public data is cached |
 | `FRAUD_WARM` | `1` | replay history into the feature store on start |
-| `FRAUD_API_KEY` | | require `X-API-Key` on writes |
+| `FRAUD_API_KEY` | | require `X-API-Key` on writes and on rules |
 
 ## Using your own data
 
@@ -146,7 +175,8 @@ fraudguard/
   model.py      LightGBM, isotonic calibration, reason codes
   policy.py     expected-cost decisions, review capacity, realised outcomes
   evaluate.py   time-ordered train / calibrate / test and the benchmark
-  service.py    live scoring, idempotency, decision log
+  rules.py      hand-written rules, order of precedence, test on past decisions
+  service.py    live scoring, idempotency, decision log, restart
   api.py        HTTP API and console
 web/            console (no build step)
 models/default  trained model, calibration, held-out scores for the explorer

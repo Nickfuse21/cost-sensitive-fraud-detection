@@ -4,17 +4,29 @@ const money = (v, d = 0) => "$" + Number(v).toLocaleString("en-US", { minimumFra
 const cat = (c) => c.replace(/_/g, " ").replace(" pos", " (in store)").replace(" net", " (online)");
 
 async function api(path, opts) {
-  const r = await fetch(path, opts);
+  const key = sessionStorage.getItem("fraud-key");
+  const r = await fetch(path, key ? { ...opts, headers: { ...opts?.headers, "X-API-Key": key } } : opts);
   const body = await r.json().catch(() => ({}));
+  if (r.status === 401) $("keybar").hidden = false;
   if (!r.ok) throw new Error(typeof body.detail === "string" ? body.detail : `Request failed (${r.status})`);
   return body;
 }
+
+const send = (path, method, body) => api(path, { method, headers: { "Content-Type": "application/json" }, body: body && JSON.stringify(body) });
+
+$("keybar").onsubmit = (e) => {
+  e.preventDefault();
+  sessionStorage.setItem("fraud-key", $("key").value.trim());
+  $("keybar").hidden = true;
+  if (!$("view-rules").hidden) loadRules();
+};
 
 for (const t of document.querySelectorAll(".tab")) {
   t.onclick = () => {
     document.querySelectorAll(".tab").forEach((x) => x.classList.toggle("on", x === t));
     document.querySelectorAll(".view").forEach((v) => (v.hidden = v.id !== `view-${t.dataset.view}`));
     if (t.dataset.view === "policy") initPolicy();
+    if (t.dataset.view === "rules") loadRules();
     history.replaceState(null, "", `#${t.dataset.view}`);
   };
 }
@@ -58,7 +70,7 @@ function renderFeed(rows) {
   $("feed").innerHTML = rows.map((d) => {
     const fresh = !seenFeed.has(d.txn_id);
     seenFeed.add(d.txn_id);
-    return `<tr${fresh ? "" : ' style="animation:none"'}><td>${esc(d.ts.slice(5, 16).replace("T", " "))}</td><td>${esc(d.card)}</td><td>${esc(cat(d.category))}</td><td class="num">${money(d.amount, 2)}</td><td class="num">${(d.p * 100).toFixed(d.p < 0.01 ? 2 : 0)}%</td><td><span class="pill ${d.action}">${d.action}</span></td><td>${outcome(d)}</td></tr>`;
+    return `<tr${fresh ? "" : ' style="animation:none"'}><td>${esc(d.ts.slice(5, 16).replace("T", " "))}</td><td>${esc(d.card)}</td><td>${esc(cat(d.category))}</td><td class="num">${money(d.amount, 2)}</td><td class="num">${(d.p * 100).toFixed(d.p < 0.01 ? 2 : 0)}%</td><td><span class="pill ${d.action}">${d.action}</span>${d.rule ? `<span class="by" title="Rule: ${esc(d.rule.name)}. The model alone would ${d.model_action === "review" ? "send this to review" : `${d.model_action} this`}.">rule</span>` : ""}</td><td>${outcome(d)}</td></tr>`;
   }).join("");
 }
 
@@ -74,15 +86,27 @@ function renderQueue(items) {
     <div class="item ${handled.has(d.txn_id) ? "done" : ""}"${fresh ? "" : ' style="animation:none"'}>
       <div class="row"><span class="amt">${money(d.amount, 2)}</span><span class="pill review">${Math.round(d.p * 100)}% risk</span></div>
       <div class="muted">${esc(cat(d.category))} · ${esc(d.merchant)} · card ${esc(d.card)}</div>
+      ${d.rule ? `<div class="muted">Rule: ${esc(d.rule.name)}</div>` : ""}
       <ul>${d.reasons.map((r) => `<li>${esc(r.reason)}</li>`).join("")}</ul>
-      <div class="btns"><button class="line" data-id="${esc(d.txn_id)}" data-fraud="1">Fraud</button><button class="line" data-id="${esc(d.txn_id)}" data-fraud="0">Genuine</button><span class="note">expected cost: approve ${money(d.expected_cost.approve, 2)}, decline ${money(d.expected_cost.decline, 2)}</span></div>
+      <div class="btns"><button class="line" data-id="${esc(d.txn_id)}" data-fraud="1">Fraud</button><button class="line" data-id="${esc(d.txn_id)}" data-fraud="0">Genuine</button><button class="line" data-id="${esc(d.txn_id)}" data-block="${esc(d.card)}">Block card</button></div>
+      <div class="note" role="status">expected cost: approve ${money(d.expected_cost.approve, 2)}, decline ${money(d.expected_cost.decline, 2)}</div>
     </div>`;
   }).join("");
   for (const b of $("queue").querySelectorAll("button")) {
     b.onclick = async () => {
-      await api("/v1/feedback", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ txn_id: b.dataset.id, fraud: b.dataset.fraud === "1" }) });
-      handled.add(b.dataset.id);
-      b.closest(".item").classList.add("done");
+      const item = b.closest(".item");
+      b.disabled = true;
+      try {
+        if (b.dataset.block) {
+          await send("/v1/rules", "POST", { name: `Blocked card ${b.dataset.block}`, action: "decline", card_of: b.dataset.id });
+          b.textContent = "Card blocked";
+          return;
+        }
+        await send("/v1/feedback", "POST", { txn_id: b.dataset.id, fraud: b.dataset.fraud === "1" });
+        handled.add(b.dataset.id);
+        item.classList.add("done");
+      } catch (e) { item.querySelector("[role=status]").textContent = e.message; }
+      b.disabled = false;
     };
   }
 }
@@ -182,6 +206,90 @@ $("apply").onclick = async () => {
   } catch (e) { $("applied").textContent = e.message; }
 };
 
+// ---------------- rules ----------------
+const CATEGORIES = ["entertainment", "food_dining", "gas_transport", "grocery_net", "grocery_pos", "health_fitness", "home", "kids_pets", "misc_net", "misc_pos", "personal_care", "shopping_net", "shopping_pos", "travel"];
+const WINDOW = { "1h": "hour", "24h": "day", "7d": "week" };
+const form = $("ruleForm");
+form.elements.category.innerHTML = '<option value="">any</option>' + CATEGORIES.map((c) => `<option value="${c}">${esc(cat(c))}</option>`).join("");
+
+function readRule() {
+  const v = (k) => form.elements[k].value.trim();
+  const lines = (k) => v(k).split("\n").map((s) => s.trim()).filter(Boolean);
+  const when = {};
+  for (const k of ["merchants", "cards"]) if (lines(k).length) when[k] = lines(k);
+  if (v("category")) when.categories = [v("category")];
+  for (const k of ["amount_over", "amount_under", "count_over", "spend_over"]) if (v(k)) when[k] = Number(v(k));
+  for (const k of ["risk_over", "risk_under"]) if (v(k)) when[k] = Number(v(k)) / 100;
+  if ("count_over" in when || "spend_over" in when) when.window = v("window");
+  return { action: v("action"), when };
+}
+
+function describe(w) {
+  const some = (list) => list.slice(0, 3).join(", ") + (list.length > 3 ? ` and ${list.length - 3} more` : "");
+  const risk = (p) => `${+(p * 100).toFixed(2)}%`;
+  return [
+    w.cards && `card ${some(w.cards)}`,
+    w.merchants && `merchant ${some(w.merchants)}`,
+    w.categories && some(w.categories.map(cat)),
+    w.amount_over != null && `amount over ${money(w.amount_over, w.amount_over % 1 ? 2 : 0)}`,
+    w.amount_under != null && `amount under ${money(w.amount_under, w.amount_under % 1 ? 2 : 0)}`,
+    w.risk_over != null && `risk over ${risk(w.risk_over)}`,
+    w.risk_under != null && `risk under ${risk(w.risk_under)}`,
+    w.count_over != null && `more than ${w.count_over} payments in the last ${WINDOW[w.window]}`,
+    w.spend_over != null && `more than ${money(w.spend_over)} spent in the last ${WINDOW[w.window]}`,
+  ].filter(Boolean).join(", ");
+}
+
+async function loadRules() {
+  let rules;
+  try { rules = await api("/v1/rules"); } catch (e) { $("rules").innerHTML = `<p class="note">${esc(e.message)}</p>`; return; }
+  $("rules").innerHTML = rules.map((r) => `
+    <div class="rule ${r.live ? "" : "off"}">
+      <div><span class="pill ${r.action}">${r.action}</span> <b>${esc(r.name)}</b>
+        <div class="muted">${esc(describe(r.when))}</div>
+        <div class="note">${r.decided.toLocaleString()} decided: ${r.fraud} fraud, ${r.genuine} genuine, ${r.decided - r.fraud - r.genuine} pending${r.expires_at ? ` · ${new Date(r.expires_at) > new Date() ? "ends" : "ended"} ${esc(new Date(r.expires_at).toLocaleString())}` : ""}</div></div>
+      <div class="btns"><button class="line" data-id="${r.id}" data-on="${r.enabled ? 0 : 1}">${r.enabled ? "Turn off" : "Turn on"}</button><button class="line" data-id="${r.id}" data-del="1">Delete</button></div>
+    </div>`).join("") || '<p class="note">No rules. The model decides every payment.</p>';
+  for (const b of $("rules").querySelectorAll("button")) {
+    b.onclick = async () => {
+      try {
+        if (b.dataset.del) await send(`/v1/rules/${b.dataset.id}`, "DELETE");
+        else await send(`/v1/rules/${b.dataset.id}`, "PATCH", { enabled: b.dataset.on === "1" });
+      } catch (e) { $("ruleNote").textContent = e.message; }
+      loadRules();
+    };
+  }
+}
+
+$("tryRule").onclick = async () => {
+  $("ruleNote").textContent = "";
+  try {
+    const t = await send("/v1/rules/test", "POST", readRule());
+    $("ruleTest").hidden = false;
+    $("ruleTest").innerHTML = [
+      [`${t.matched.toLocaleString()} / ${t.checked.toLocaleString()}`, "past payments matched"],
+      [t.changed.toLocaleString(), "decisions it changes"],
+      [t.fraud.toLocaleString(), "were fraud"],
+      [t.genuine.toLocaleString(), "were genuine"],
+      [money(t.amount), "total amount"],
+    ].map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join("");
+  } catch (e) { $("ruleNote").textContent = e.message; }
+};
+
+form.onsubmit = async (e) => {
+  e.preventDefault();
+  const hours = Number(form.elements.hours.value);
+  const rule = { ...readRule(), name: form.elements.name.value.trim() };
+  if (hours) rule.expires_at = new Date(Date.now() + hours * 3600e3).toISOString();
+  try {
+    await send("/v1/rules", "POST", rule);
+    $("ruleNote").textContent = `"${rule.name}" is on.`;
+    form.reset();
+    $("ruleTest").hidden = true;
+    loadRules();
+  } catch (err) { $("ruleNote").textContent = err.message; }
+};
+
 refresh();
 setInterval(refresh, 1200);
-if (location.hash === "#policy") document.querySelector('[data-view="policy"]').click();
+if (["#policy", "#rules"].includes(location.hash)) document.querySelector(`[data-view="${location.hash.slice(1)}"]`).click();
